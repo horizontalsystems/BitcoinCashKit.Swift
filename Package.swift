@@ -23,5 +23,12 @@ let package = Package(
                 .product(name: "BitcoinCore", package: "BitcoinCore.Swift"),
             ]
         ),
+        .testTarget(
+            name: "BitcoinCashKitTests",
+            dependencies: [
+                "BitcoinCashKit",
+                .product(name: "BitcoinCore", package: "BitcoinCore.Swift"),
+            ]
+        ),
     ]
 )

@@ -20,11 +20,11 @@ public class DAAValidator: IBlockChainedValidator, IBitcoinCashBlockValidator {
 
     public func validate(block: Block, previousBlock: Block) throws {
         var blocks = blockHelper.previousWindow(for: previousBlock, count: 146) ?? [Block]() // get all blocks without previousBlock needed for found suitable and range window
+        blocks.append(previousBlock) // add previous block to have all 147
 
-        guard !blocks.isEmpty else {
+        guard blocks.count == 147 else {
             throw BitcoinCoreErrors.BlockValidation.noPreviousBlock
         }
-        blocks.append(previousBlock) // add previous block to have all 147
 
         guard let newLastBlockShift = blockHelper.suitableBlockIndex(for: Array(blocks.suffix(from: blocks.count - 3))), // get suitable index for last 3 blocks
               let newFirstBlockShift = blockHelper.suitableBlockIndex(for: Array(blocks.prefix(3)))
@@ -45,9 +45,17 @@ public class DAAValidator: IBlockChainedValidator, IBitcoinCashBlockValidator {
         var chainWork = BigInt(0)
         for i in startIndex ... finishIndex {
             let target = difficultyEncoder.decodeCompact(bits: blocks[i].bits)
+            // a stored block with sign-bit `bits` decodes to a negative target; `target + 1` could then be zero
+            guard target >= 0 else {
+                throw BitcoinCoreErrors.BlockValidation.notEqualBits
+            }
             chainWork += largestHash / (target + 1)
         }
         let projectedWork = chainWork * BigInt(targetSpacing) / BigInt(timeSpan)
+
+        guard projectedWork > 0 else {
+            throw BitcoinCoreErrors.BlockValidation.notEqualBits
+        }
 
         let target = largestHash / projectedWork - BigInt(1)
 

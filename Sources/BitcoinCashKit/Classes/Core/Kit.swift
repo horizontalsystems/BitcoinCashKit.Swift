@@ -19,6 +19,11 @@ public class Kit: AbstractKit {
     private static let targetSpacing = 10 * 60 // Time to mining one block ( 10 min. same as Bitcoin )
     private static let maxTargetBits = 0x1D00_FFFF // Initially and max. target difficulty for blocks
 
+    public enum KitError: Error {
+        /// Only P2PKH addresses can be watched: P2SH watch accounts are not supported
+        case unsupportedWatchAddress
+    }
+
     public enum NetworkType {
         case mainNet(coinType: CoinType)
         case testNet
@@ -162,6 +167,10 @@ public class Kit: AbstractKit {
         parserChain.prepend(addressConverter: bech32AddressConverter)
 
         let address = try parserChain.convert(address: watchAddress)
+        guard address.scriptType == .p2pkh, address.lockingScriptPayload.count == 20 else {
+            throw KitError.unsupportedWatchAddress
+        }
+
         let publicKey = try WatchAddressPublicKey(data: address.lockingScriptPayload, scriptType: address.scriptType)
 
         try self.init(extendedKey: nil, watchAddressPublicKey: publicKey,

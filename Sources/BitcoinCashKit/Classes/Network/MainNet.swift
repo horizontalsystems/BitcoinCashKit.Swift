@@ -4,6 +4,8 @@ public class MainNet: INetwork {
     public let bundleName = "BitcoinCash"
 
     public let maxBlockSize: UInt32 = 32 * 1024 * 1024
+    // headroom for large peer messages (big merkleblock or tx batches); these SPV kits never download full blocks
+    public let maxPayloadSize = 32 * 1024 * 1024
     public let pubKeyHash: UInt8 = 0x00
     public let privateKey: UInt8 = 0x80
     public let scriptHash: UInt8 = 0x05
