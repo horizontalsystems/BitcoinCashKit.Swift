@@ -19,7 +19,7 @@ public class DAAValidator: IBlockChainedValidator, IBitcoinCashBlockValidator {
     }
 
     public func validate(block: Block, previousBlock: Block) throws {
-        var blocks = blockHelper.previousWindow(for: previousBlock, count: 146) ?? [Block]() // get all blocks without previousBlock needed for found suitable and range window
+        var blocks = try blockHelper.previousWindow(for: previousBlock, count: 146) ?? [Block]() // get all blocks without previousBlock needed for found suitable and range window
         blocks.append(previousBlock) // add previous block to have all 147
 
         guard blocks.count == 147 else {

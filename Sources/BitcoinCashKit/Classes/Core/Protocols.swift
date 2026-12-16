@@ -23,16 +23,16 @@ public protocol IBitcoinCashBlockValidator {
 public protocol IBitcoinCashBlockValidatorHelper {
     func suitableBlockIndex(for blocks: [Block]) -> Int?
 
-    func previous(for block: Block, count: Int) -> Block?
-    func previousWindow(for block: Block, count: Int) -> [Block]?
+    func previous(for block: Block, count: Int) throws -> Block?
+    func previousWindow(for block: Block, count: Int) throws -> [Block]?
 }
 
 public protocol IBlockValidatorHelperWrapper {
-    func previous(for block: Block, count: Int) -> Block?
-    func previousWindow(for block: Block, count: Int) -> [Block]?
+    func previous(for block: Block, count: Int) throws -> Block?
+    func previousWindow(for block: Block, count: Int) throws -> [Block]?
 }
 
 public protocol IBitcoinCashBlockMedianTimeHelper {
-    var medianTimePast: Int? { get }
-    func medianTimePast(block: Block) -> Int?
+    var medianTimePast: Int? { get throws }
+    func medianTimePast(block: Block) throws -> Int?
 }

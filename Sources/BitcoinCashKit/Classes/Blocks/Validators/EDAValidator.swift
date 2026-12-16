@@ -15,8 +15,8 @@ public class EDAValidator {
         self.maxTargetBits = maxTargetBits
     }
 
-    private func medianTimePast(block: Block) -> Int {
-        blockMedianTimeHelper.medianTimePast(block: block) ?? block.height
+    private func medianTimePast(block: Block) throws -> Int {
+        try blockMedianTimeHelper.medianTimePast(block: block) ?? block.height
     }
 }
 
@@ -28,10 +28,10 @@ extension EDAValidator: IBlockChainedValidator {
             }
             return
         }
-        guard let cursorBlock = blockHelper.previous(for: previousBlock, count: 6) else {
+        guard let cursorBlock = try blockHelper.previous(for: previousBlock, count: 6) else {
             throw BitcoinCoreErrors.BlockValidation.noPreviousBlock
         }
-        let mpt6blocks = medianTimePast(block: previousBlock) - medianTimePast(block: cursorBlock)
+        let mpt6blocks = try medianTimePast(block: previousBlock) - medianTimePast(block: cursorBlock)
         if mpt6blocks >= 12 * 3600 {
             let decodedBits = difficultyEncoder.decodeCompact(bits: previousBlock.bits)
             let pow = decodedBits >> 2

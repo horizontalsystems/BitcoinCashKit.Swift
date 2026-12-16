@@ -16,11 +16,11 @@ public class BitcoinCashBlockValidatorHelper: IBitcoinCashBlockValidatorHelper {
         return blocks.firstIndex(where: { $0.height == suitableBlock.height })
     }
 
-    public func previous(for block: Block, count: Int) -> Block? {
-        coreBlockValidatorHelper.previous(for: block, count: count)
+    public func previous(for block: Block, count: Int) throws -> Block? {
+        try coreBlockValidatorHelper.previous(for: block, count: count)
     }
 
-    public func previousWindow(for block: Block, count: Int) -> [Block]? {
-        coreBlockValidatorHelper.previousWindow(for: block, count: count)
+    public func previousWindow(for block: Block, count: Int) throws -> [Block]? {
+        try coreBlockValidatorHelper.previousWindow(for: block, count: count)
     }
 }
