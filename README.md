@@ -29,6 +29,23 @@ let bitcoinCashKit = try BitcoinCashKit.Kit(
         logger: nil
 )
 ```
+
+`init(seed:)` is deprecated. To keep the seed and the private keys out of the kit, create it from the account public keys and a signer:
+
+```swift
+let bitcoinCashKit = try BitcoinCashKit.Kit(
+        publicKeySource: publicKeySource, // IHDPublicKeySource: the keys m/44'/145'/account'
+        inputSigner: inputSigner,         // ITransactionInputSigner: signs the inputs of outgoing transactions
+        walletId: "unique_wallet_id",
+        syncMode: .full,
+        networkType: .mainNet(coinType: .type145),
+        confirmationsThreshold: 3,
+        logger: nil
+)
+```
+
+It opens the same database as the seed initializer, and transactions are sent with the `async` variants of `send`.
+
 ## Prerequisites
 
 * Xcode 10.0+

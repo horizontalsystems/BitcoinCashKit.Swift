@@ -6,6 +6,7 @@ import HsToolKit
 
 public class Kit: AbstractKit {
     private static let name = "BitcoinCashKit"
+    private static let accountDepth: UInt8 = 3 // m/purpose'/coin'/account'
     private static let svChainForkHeight = 556_767 // 2018 November 14
     private static let bchnChainForkHeight = 661_648 // 2020 November 15, 14:13 GMT
     private static let abcChainForkBlockHash = "0000000000000000004626ff6e3b936941d341c5932ece4357eeccac44e6d56c".reversedData!
@@ -56,7 +57,7 @@ public class Kit: AbstractKit {
         }
     }
 
-    private init(extendedKey: HDExtendedKey?, watchAddressPublicKey: WatchAddressPublicKey?, walletId: String, syncMode: BitcoinCore.SyncMode = .api, networkType: NetworkType = .mainNet(coinType: .type145), confirmationsThreshold: Int = 6, logger: Logger?) throws {
+    private init(extendedKey: HDExtendedKey?, watchAddressPublicKey: WatchAddressPublicKey?, publicKeySource: IHDPublicKeySource?, inputSigner: ITransactionInputSigner?, walletId: String, syncMode: BitcoinCore.SyncMode = .api, networkType: NetworkType = .mainNet(coinType: .type145), confirmationsThreshold: Int = 6, logger: Logger?) throws {
         let network = networkType.network
         let validScheme: String
         switch networkType {
@@ -122,6 +123,8 @@ public class Kit: AbstractKit {
             .set(apiSyncStateManager: apiSyncStateManager)
             .set(extendedKey: extendedKey)
             .set(watchAddressPublicKey: watchAddressPublicKey)
+            .set(publicKeySource: publicKeySource)
+            .set(inputSigner: inputSigner)
             .set(paymentAddressParser: paymentAddressParser)
             .set(walletId: walletId)
             .set(confirmationsThreshold: confirmationsThreshold)
@@ -135,27 +138,62 @@ public class Kit: AbstractKit {
         super.init(bitcoinCore: bitcoinCore, network: network)
     }
 
+    /// Creates the kit from an extended key, without an input signer: a public key gives a watch account.
+    ///
+    /// - Warning: Passing a private key is discouraged and will be removed; the compiler gives no warning for it. Use
+    ///   `init(publicKeySource:inputSigner:...)` in place of a master private key, and `init(extendedKey:inputSigner:...)` with the public
+    ///   key in place of an account private key.
     public convenience init(extendedKey: HDExtendedKey, walletId: String, syncMode: BitcoinCore.SyncMode = .api, networkType: NetworkType = .mainNet(coinType: .type145), confirmationsThreshold: Int = 6, logger: Logger?) throws {
+        try self.init(extendedKey: extendedKey,
+                      inputSigner: nil,
+                      walletId: walletId,
+                      syncMode: syncMode,
+                      networkType: networkType,
+                      confirmationsThreshold: confirmationsThreshold,
+                      logger: logger)
+    }
+
+    /// Creates the kit from an extended key. With a public account key (`m/44'/coin'/account'`) and an `inputSigner` the kit signs through
+    /// the signer and never sees a private key; with a public key alone it is a watch account.
+    ///
+    /// A kit built from an account key reports `account` 0 in every `InputSigningRequest`, whatever the account number of the key: the
+    /// signer must use its own account number and compare the key it derives with `request.publicKey`.
+    ///
+    /// - Warning: Passing a private key is discouraged and will be removed; the compiler gives no warning for it. Use
+    ///   `init(publicKeySource:inputSigner:...)` in place of a master private key, and the public key with an `inputSigner` in place of an
+    ///   account private key. When both a private key and an `inputSigner` are given, the signer signs.
+    public convenience init(extendedKey: HDExtendedKey, inputSigner: ITransactionInputSigner?, walletId: String, syncMode: BitcoinCore.SyncMode = .api, networkType: NetworkType = .mainNet(coinType: .type145), confirmationsThreshold: Int = 6, logger: Logger?) throws {
         try self.init(extendedKey: extendedKey, watchAddressPublicKey: nil,
+                      publicKeySource: nil,
+                      inputSigner: inputSigner,
                       walletId: walletId,
                       syncMode: syncMode,
                       networkType: networkType,
                       confirmationsThreshold: confirmationsThreshold,
                       logger: logger)
 
-        // extending BitcoinCore
-        let bech32AddressConverter = CashBech32AddressConverter(prefix: network.bech32PrefixPattern)
-        bitcoinCore.prepend(addressConverter: bech32AddressConverter)
+        addConverters(syncMode: syncMode)
+    }
 
-        let restoreKeyConverter: IRestoreKeyConverter
-        if case .blockchair = syncMode {
-            restoreKeyConverter = BlockchairCashRestoreKeyConverter(addressConverter: bech32AddressConverter, prefix: network.bech32PrefixPattern)
-        } else {
-            let base58 = Base58AddressConverter(addressVersion: network.pubKeyHash, addressScriptVersion: network.scriptHash)
-            restoreKeyConverter = Bip44RestoreKeyConverter(addressConverter: base58)
-        }
+    /// Creates the kit of a wallet whose private keys stay outside the kit. `publicKeySource` supplies the account public keys
+    /// `m/44'/coin'/account'`, where `coin` is the coin type of `networkType` (145 or 0 on MainNet, 1 on TestNet); the key of account 0
+    /// must be available now. `inputSigner` signs the inputs of outgoing transactions; without it the kit cannot send.
+    /// For the same wallet and parameters it opens the same database as `init(seed:)`.
+    ///
+    /// - Warning: The kit cannot tell whether a key of the source belongs to this wallet and coin type, unless it conflicts with keys already
+    ///   stored. With a wrong key it gives out that key's addresses and every send fails. The signer must compare the key it derives with
+    ///   `request.publicKey`.
+    public convenience init(publicKeySource: IHDPublicKeySource, inputSigner: ITransactionInputSigner?, walletId: String, syncMode: BitcoinCore.SyncMode = .api, networkType: NetworkType = .mainNet(coinType: .type145), confirmationsThreshold: Int = 6, logger: Logger?) throws {
+        try self.init(extendedKey: nil, watchAddressPublicKey: nil,
+                      publicKeySource: publicKeySource,
+                      inputSigner: inputSigner,
+                      walletId: walletId,
+                      syncMode: syncMode,
+                      networkType: networkType,
+                      confirmationsThreshold: confirmationsThreshold,
+                      logger: logger)
 
-        bitcoinCore.add(restoreKeyConverter: restoreKeyConverter)
+        addConverters(syncMode: syncMode)
     }
 
     public convenience init(watchAddress: String, walletId: String, syncMode: BitcoinCore.SyncMode = .api, networkType: NetworkType = .mainNet(coinType: .type145), confirmationsThreshold: Int = 6, logger: Logger?) throws {
@@ -174,12 +212,20 @@ public class Kit: AbstractKit {
         let publicKey = try WatchAddressPublicKey(data: address.lockingScriptPayload, scriptType: address.scriptType)
 
         try self.init(extendedKey: nil, watchAddressPublicKey: publicKey,
+                      publicKeySource: nil,
+                      inputSigner: nil,
                       walletId: walletId,
                       syncMode: syncMode,
                       networkType: networkType,
                       confirmationsThreshold: confirmationsThreshold,
                       logger: logger)
 
+        addConverters(syncMode: syncMode)
+    }
+
+    /// Extends BitcoinCore with the CashAddr converter and the restore key converter of the sync mode.
+    private func addConverters(syncMode: BitcoinCore.SyncMode) {
+        let bech32AddressConverter = CashBech32AddressConverter(prefix: network.bech32PrefixPattern)
         bitcoinCore.prepend(addressConverter: bech32AddressConverter)
 
         let restoreKeyConverter: IRestoreKeyConverter
@@ -193,6 +239,7 @@ public class Kit: AbstractKit {
         bitcoinCore.add(restoreKeyConverter: restoreKeyConverter)
     }
 
+    @available(*, deprecated, message: "Use init(publicKeySource:inputSigner:walletId:syncMode:networkType:confirmationsThreshold:logger:), which keeps the seed out of the kit.")
     public convenience init(seed: Data, walletId: String, syncMode: BitcoinCore.SyncMode = .api, networkType: NetworkType = .mainNet(coinType: .type145), confirmationsThreshold: Int = 6, logger: Logger?) throws {
         let masterPrivateKey = HDPrivateKey(seed: seed, xPrivKey: Purpose.bip44.rawValue)
 
@@ -234,6 +281,15 @@ extension Kit {
         )
     }
     
+    /// The first receive address (`0/0`) below the account public key `m/44'/coin'/account'`. Throws for a key of another depth.
+    public static func firstAddress(accountPublicKey: HDPublicKey, networkType: NetworkType) throws -> Address {
+        guard accountPublicKey.depth == accountDepth else {
+            throw BitcoinCoreBuilder.BuildError.notSupported
+        }
+
+        return try firstAddress(extendedKey: .public(key: accountPublicKey), networkType: networkType)
+    }
+
     public static func firstAddress(extendedKey: HDExtendedKey, networkType: NetworkType) throws -> Address {
         let network = networkType.network
         
